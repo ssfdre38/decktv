@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -38,6 +39,7 @@ public class MainActivity extends Activity {
     public static final String EXTRA_OPEN_MODAL = "decktv_open_modal";
     public static final String MODAL_SYSINFO = "sysinfo";
     public static final String MODAL_KEYMAP = "keymap";
+    public static final String MODAL_WEBPORTAL = "webportal";
 
     private static final int FILTER_ALL = 0;
     private static final int FILTER_USER = 1;
@@ -55,6 +57,8 @@ public class MainActivity extends Activity {
     private int currentFilter = FILTER_ALL;
 
     private FrameLayout rootFrame;
+    private ImageView wallpaperView;
+    private View wallpaperScrim;
     private LinearLayout mainPage;
     private ScrollView mainScroll;
     private HorizontalScrollView pinnedScroll;
@@ -68,7 +72,9 @@ public class MainActivity extends Activity {
     private TextView tvPinnedHeader;
     private TextView filterPill;
     private TextView quickPanelPill;
+    private TextView webPortalPill;
     private TextView footerStatus;
+    private boolean webPortalModalOpen = false;
 
     private UiFactory.TelemetryPill pillNet;
     private UiFactory.TelemetryPill pillRam;
@@ -118,11 +124,28 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         repo = new AppRepository(this);
         buttonMapStore = new ButtonMapStore(this);
+        UiFactory.COLOR_FOCUS = DeckThemeStore.getAccentColor(this);
         buildUi();
+        applyThemeFromStore(false);
         updateClock();
         refreshTelemetry();
         reloadApps(true);
         registerPackageMonitor();
+        WebPortalServer.get(this).setListener(new WebPortalServer.PortalListener() {
+            @Override
+            public void onThemeUpdated() {
+                applyThemeFromStore(true);
+                flashFooter("Theme / wallpaper updated via Web Portal");
+            }
+
+            @Override
+            public void onPortalStateChanged() {
+                updateWebPortalPill();
+                if (webPortalModalOpen) {
+                    showWebPortalModal();
+                }
+            }
+        });
         handleModalIntent(getIntent());
     }
 
@@ -132,6 +155,7 @@ public class MainActivity extends Activity {
         updateClock();
         refreshTelemetry();
         updateQuickPanelBadge();
+        updateWebPortalPill();
         DeckNotificationService.addChangeListener(notifBadgeUpdater);
         handler.removeCallbacks(clockTicker);
         handler.removeCallbacks(telemetryTicker);
@@ -184,6 +208,10 @@ public class MainActivity extends Activity {
             handler.post(new Runnable() {
                 @Override public void run() { showRemoteKeysModal(); }
             });
+        } else if (MODAL_WEBPORTAL.equals(which)) {
+            handler.post(new Runnable() {
+                @Override public void run() { showWebPortalModal(); }
+            });
         }
     }
 
@@ -204,6 +232,17 @@ public class MainActivity extends Activity {
         rootFrame.setBackground(UiFactory.createAmbientBackground());
         rootFrame.setClipChildren(false);
         rootFrame.setClipToPadding(false);
+
+        wallpaperView = new ImageView(this);
+        wallpaperView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        wallpaperView.setVisibility(View.GONE);
+        rootFrame.addView(wallpaperView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        wallpaperScrim = new View(this);
+        wallpaperScrim.setVisibility(View.GONE);
+        rootFrame.addView(wallpaperScrim, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         mainPage = new LinearLayout(this);
         mainPage.setOrientation(LinearLayout.VERTICAL);
@@ -399,7 +438,7 @@ public class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams qplp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        qplp.rightMargin = dp(8);
+        qplp.rightMargin = dp(6);
         bar.addView(quickPanelPill, qplp);
 
         addTool(bar, "Settings", new Runnable() {
@@ -414,12 +453,20 @@ public class MainActivity extends Activity {
         addTool(bar, "Storage", new Runnable() {
             @Override public void run() { openAction(Settings.ACTION_INTERNAL_STORAGE_SETTINGS, "Storage"); }
         });
-        addTool(bar, "Dev Options", new Runnable() {
+        addTool(bar, "Dev", new Runnable() {
             @Override public void run() { openAction(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, "Developer Options"); }
         });
-        addTool(bar, "Remote Keys", new Runnable() {
+        addTool(bar, "Keys", new Runnable() {
             @Override public void run() { showRemoteKeysModal(); }
         });
+        webPortalPill = UiFactory.createToolPill(this, "Web Portal", new Runnable() {
+            @Override public void run() { showWebPortalModal(); }
+        });
+        LinearLayout.LayoutParams wplp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wplp.rightMargin = dp(6);
+        bar.addView(webPortalPill, wplp);
+
         addTool(bar, "Sys Info", new Runnable() {
             @Override public void run() { showSystemInfoModal(); }
         });
@@ -454,8 +501,40 @@ public class MainActivity extends Activity {
         TextView pill = UiFactory.createToolPill(this, label, action);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(8);
+        lp.rightMargin = dp(6);
         parent.addView(pill, lp);
+    }
+
+    private void updateWebPortalPill() {
+        if (webPortalPill == null) return;
+        boolean on = WebPortalServer.get(this).isRunning();
+        webPortalPill.setText(on ? "● Web :" + WebPortalServer.PORT : "Web Portal");
+    }
+
+    private void applyThemeFromStore(boolean rerenderCards) {
+        int newAccent = DeckThemeStore.getAccentColor(this);
+        boolean accentChanged = (newAccent != UiFactory.COLOR_FOCUS);
+        UiFactory.COLOR_FOCUS = newAccent;
+        if (tvAmPm != null) tvAmPm.setTextColor(newAccent);
+
+        Bitmap wp = DeckThemeStore.loadWallpaperBitmap(this, 1280, 720);
+        if (wp != null && wallpaperView != null && wallpaperScrim != null) {
+            wallpaperView.setImageBitmap(wp);
+            wallpaperView.setVisibility(View.VISIBLE);
+            int pct = DeckThemeStore.getScrimPct(this);
+            int alpha = Math.round((pct / 100f) * 255f);
+            wallpaperScrim.setBackgroundColor(Color.argb(alpha, 7, 11, 20));
+            wallpaperScrim.setVisibility(View.VISIBLE);
+        } else if (wallpaperView != null && wallpaperScrim != null) {
+            wallpaperView.setImageDrawable(null);
+            wallpaperView.setVisibility(View.GONE);
+            wallpaperScrim.setVisibility(View.GONE);
+        }
+
+        if (rerenderCards && accentChanged) {
+            renderPinnedRow();
+            renderAllAppsGrid();
+        }
     }
 
     private LinearLayout buildFooterBar() {
@@ -747,6 +826,7 @@ public class MainActivity extends Activity {
 
     private void closeModal() {
         recordingKeyMode = false;
+        webPortalModalOpen = false;
         DeckKeyService.setCaptureListener(null);
         if (modalOverlay == null) return;
         modalOverlay.removeAllViews();
@@ -1346,6 +1426,216 @@ public class MainActivity extends Activity {
         } else {
             btnBack.requestFocus();
         }
+    }
+
+    private void showWebPortalModal() {
+        if (returnFocusView == null) {
+            returnFocusView = getCurrentFocus();
+        }
+        webPortalModalOpen = true;
+        if (mainPage != null) {
+            mainPage.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+        modalOverlay.removeAllViews();
+        modalOverlay.setVisibility(View.VISIBLE);
+
+        final WebPortalServer srv = WebPortalServer.get(this);
+        final boolean running = srv.isRunning();
+        TelemetryCollector.Snapshot snap = TelemetryCollector.collect(this);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(24), dp(20), dp(24), dp(20));
+        card.setBackground(UiFactory.roundedRect(this, Color.parseColor("#0F172A"), UiFactory.COLOR_FOCUS, 1.5f, 16f));
+
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText("DECKTV WEB PORTAL");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        title.setTextColor(UiFactory.COLOR_FOCUS);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        title.setLetterSpacing(0.1f);
+        hdr.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView badge = new TextView(this);
+        badge.setText(running ? ("● RUNNING ON :" + WebPortalServer.PORT) : "○ STOPPED");
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        badge.setTextColor(running ? UiFactory.COLOR_EMERALD : UiFactory.COLOR_TEXT_MUTED);
+        badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        badge.setPadding(dp(9), dp(4), dp(9), dp(4));
+        badge.setBackground(UiFactory.roundedRect(this, Color.parseColor("#111B2E"),
+                running ? UiFactory.COLOR_EMERALD : UiFactory.COLOR_BORDER, 1f, 12f));
+        hdr.addView(badge);
+        card.addView(hdr);
+
+        View div = new View(this);
+        div.setBackgroundColor(UiFactory.COLOR_BORDER);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        dlp.topMargin = dp(10);
+        dlp.bottomMargin = dp(12);
+        card.addView(div, dlp);
+
+        TextView primaryFocus;
+        if (running) {
+            LinearLayout infoRow = new LinearLayout(this);
+            infoRow.setOrientation(LinearLayout.HORIZONTAL);
+
+            LinearLayout urlBox = new LinearLayout(this);
+            urlBox.setOrientation(LinearLayout.VERTICAL);
+            urlBox.setPadding(dp(14), dp(12), dp(14), dp(12));
+            urlBox.setBackground(UiFactory.roundedRect(this, Color.parseColor("#131E33"), UiFactory.COLOR_BORDER, 1f, 10f));
+
+            TextView uLbl = new TextView(this);
+            uLbl.setText("OPEN IN ANY BROWSER ON YOUR WI-FI");
+            uLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
+            uLbl.setTextColor(UiFactory.COLOR_TEXT_MUTED);
+            uLbl.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            uLbl.setLetterSpacing(0.08f);
+            urlBox.addView(uLbl);
+
+            TextView uVal = new TextView(this);
+            uVal.setText("http://" + snap.ipAddress + ":" + WebPortalServer.PORT);
+            uVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
+            uVal.setTextColor(UiFactory.COLOR_TEXT_PRIMARY);
+            uVal.setTypeface(Typeface.create("monospace", Typeface.BOLD));
+            LinearLayout.LayoutParams uvlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            uvlp.topMargin = dp(4);
+            urlBox.addView(uVal, uvlp);
+
+            LinearLayout.LayoutParams ubLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.55f);
+            ubLp.rightMargin = dp(10);
+            infoRow.addView(urlBox, ubLp);
+
+            LinearLayout pinBox = new LinearLayout(this);
+            pinBox.setOrientation(LinearLayout.VERTICAL);
+            pinBox.setGravity(Gravity.CENTER_HORIZONTAL);
+            pinBox.setPadding(dp(14), dp(12), dp(14), dp(12));
+            pinBox.setBackground(UiFactory.roundedRect(this, Color.parseColor("#131E33"), UiFactory.COLOR_EMERALD, 1.2f, 10f));
+
+            TextView pLbl = new TextView(this);
+            pLbl.setText("SESSION PIN");
+            pLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
+            pLbl.setTextColor(UiFactory.COLOR_EMERALD);
+            pLbl.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            pLbl.setLetterSpacing(0.1f);
+            pinBox.addView(pLbl);
+
+            String pin = srv.getSessionPin();
+            StringBuilder spacedPin = new StringBuilder();
+            for (int i = 0; i < pin.length(); i++) {
+                if (i > 0) spacedPin.append(' ');
+                spacedPin.append(pin.charAt(i));
+            }
+            TextView pVal = new TextView(this);
+            pVal.setText(spacedPin.toString());
+            pVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+            pVal.setTextColor(UiFactory.COLOR_EMERALD);
+            pVal.setTypeface(Typeface.create("monospace", Typeface.BOLD));
+            LinearLayout.LayoutParams pvlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            pvlp.topMargin = dp(3);
+            pinBox.addView(pVal, pvlp);
+
+            infoRow.addView(pinBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f));
+            card.addView(infoRow);
+
+            TextView actLine = new TextView(this);
+            actLine.setText("Status: " + srv.getLastActivity());
+            actLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            actLine.setTextColor(UiFactory.COLOR_TEXT_SECONDARY);
+            LinearLayout.LayoutParams alLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            alLp.topMargin = dp(10);
+            alLp.bottomMargin = dp(14);
+            card.addView(actLine, alLp);
+
+            TextView btnStop = UiFactory.createModalButton(this, "Stop Web Portal", false, new Runnable() {
+                @Override public void run() {
+                    srv.stop();
+                    updateWebPortalPill();
+                    showWebPortalModal();
+                }
+            });
+            btnStop.setTextColor(UiFactory.COLOR_CORAL);
+
+            TextView btnNewPin = UiFactory.createModalButton(this, "Generate New Session PIN", false, new Runnable() {
+                @Override public void run() {
+                    srv.regeneratePin();
+                    showWebPortalModal();
+                }
+            });
+
+            TextView btnClose = UiFactory.createModalButton(this, "Close (Keep Running in Background)", true, new Runnable() {
+                @Override public void run() { closeModal(); }
+            });
+
+            card.addView(btnClose);
+            LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            spLp.topMargin = dp(7);
+            card.addView(btnNewPin, spLp);
+            card.addView(btnStop, new LinearLayout.LayoutParams(spLp));
+
+            if (DeckThemeStore.hasCustomWallpaper(this)) {
+                TextView btnResetWp = UiFactory.createModalButton(this, "Reset Background to Default Gradient", false, new Runnable() {
+                    @Override public void run() {
+                        DeckThemeStore.clearWallpaper(MainActivity.this);
+                        applyThemeFromStore(false);
+                        flashFooter("Background reset to default gradient");
+                        showWebPortalModal();
+                    }
+                });
+                card.addView(btnResetWp, new LinearLayout.LayoutParams(spLp));
+            }
+            primaryFocus = btnClose;
+        } else {
+            TextView desc = new TextView(this);
+            desc.setText("Start a local webpage right on your TV to upload custom background wallpapers, change accent colors, or sideload .apk files directly from any phone or PC browser on your Wi-Fi — no ADB or USB drive needed.\n\nProtected by a fresh random 4-digit Session PIN every time you turn it on.");
+            desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            desc.setTextColor(UiFactory.COLOR_TEXT_SECONDARY);
+            LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            descLp.bottomMargin = dp(16);
+            card.addView(desc, descLp);
+
+            TextView btnStart = UiFactory.createModalButton(this, "Start Web Portal  (Port " + WebPortalServer.PORT + ")", true, new Runnable() {
+                @Override public void run() {
+                    if (srv.start()) {
+                        updateWebPortalPill();
+                        showWebPortalModal();
+                    } else {
+                        Toast.makeText(MainActivity.this, "Could not start Web Portal", Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+            card.addView(btnStart);
+
+            if (DeckThemeStore.hasCustomWallpaper(this)) {
+                TextView btnResetWp = UiFactory.createModalButton(this, "Reset Background to Default Gradient", false, new Runnable() {
+                    @Override public void run() {
+                        DeckThemeStore.clearWallpaper(MainActivity.this);
+                        applyThemeFromStore(false);
+                        flashFooter("Background reset to default gradient");
+                        showWebPortalModal();
+                    }
+                });
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = dp(7);
+                card.addView(btnResetWp, rlp);
+            }
+
+            TextView btnClose = UiFactory.createModalButton(this, "Close", false, new Runnable() {
+                @Override public void run() { closeModal(); }
+            });
+            LinearLayout.LayoutParams clpBtn = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            clpBtn.topMargin = dp(7);
+            card.addView(btnClose, clpBtn);
+            primaryFocus = btnStart;
+        }
+
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(dp(590), FrameLayout.LayoutParams.WRAP_CONTENT);
+        flp.gravity = Gravity.CENTER;
+        modalOverlay.addView(card, flp);
+        primaryFocus.requestFocus();
     }
 
     private void addDiagRow(LinearLayout parent, String key, String val) {

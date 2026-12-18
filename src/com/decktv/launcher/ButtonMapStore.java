@@ -30,6 +30,7 @@ public final class ButtonMapStore {
     public static final String ACT_DECK_HOME = "act:deck_home";
     public static final String ACT_DECK_SYSINFO = "act:deck_sysinfo";
     public static final String ACT_DECK_KEYMAP = "act:deck_keymap";
+    public static final String ACT_DECK_WEBPORTAL = "act:deck_webportal";
     public static final String ACT_SETTINGS = "act:settings";
     public static final String ACT_NETWORK = "act:network";
     public static final String ACT_APPS = "act:apps";
@@ -269,6 +270,7 @@ public final class ButtonMapStore {
         if (ACT_DECK_HOME.equals(actionId)) return "DeckTV Home";
         if (ACT_DECK_SYSINFO.equals(actionId)) return "DeckTV Sys Info";
         if (ACT_DECK_KEYMAP.equals(actionId)) return "DeckTV Remote Keys";
+        if (ACT_DECK_WEBPORTAL.equals(actionId)) return "DeckTV Web Portal";
         if (ACT_SETTINGS.equals(actionId)) return "Android Settings";
         if (ACT_NETWORK.equals(actionId)) return "Network Settings";
         if (ACT_APPS.equals(actionId)) return "Apps Settings";
@@ -301,6 +303,7 @@ public final class ButtonMapStore {
         opts.add(new ActionOption(ACT_DECK_HOME, "DeckTV Home", "DECKTV"));
         opts.add(new ActionOption(ACT_DECK_SYSINFO, "DeckTV Sys Info", "DECKTV"));
         opts.add(new ActionOption(ACT_DECK_KEYMAP, "DeckTV Remote Keys", "DECKTV"));
+        opts.add(new ActionOption(ACT_DECK_WEBPORTAL, "DeckTV Web Portal", "DECKTV"));
         opts.add(new ActionOption(ACT_NETWORK, "Network Settings", "SYSTEM"));
         opts.add(new ActionOption(ACT_APPS, "Apps Settings", "SYSTEM"));
         opts.add(new ActionOption(ACT_STORAGE, "Storage Settings", "SYSTEM"));
@@ -345,6 +348,13 @@ public final class ButtonMapStore {
             if (ACT_DECK_KEYMAP.equals(actionId)) {
                 Intent i = new Intent(execCtx, MainActivity.class);
                 i.putExtra(MainActivity.EXTRA_OPEN_MODAL, MainActivity.MODAL_KEYMAP);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                execCtx.startActivity(i);
+                return true;
+            }
+            if (ACT_DECK_WEBPORTAL.equals(actionId)) {
+                Intent i = new Intent(execCtx, MainActivity.class);
+                i.putExtra(MainActivity.EXTRA_OPEN_MODAL, MainActivity.MODAL_WEBPORTAL);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 execCtx.startActivity(i);
                 return true;

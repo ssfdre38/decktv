@@ -233,25 +233,31 @@ public class QuickPanelActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         dsLp.topMargin = dp(10);
 
-        TextView pHome = createMiniPill("DeckTV Home", new Runnable() {
+        TextView pHome = createMiniPill("Home", new Runnable() {
             @Override public void run() { launchAction(ButtonMapStore.ACT_DECK_HOME); }
         });
-        TextView pKeys = createMiniPill("Remote Keys", new Runnable() {
+        TextView pWeb = createMiniPill("Web Portal", new Runnable() {
+            @Override public void run() { launchAction(ButtonMapStore.ACT_DECK_WEBPORTAL); }
+        });
+        TextView pKeys = createMiniPill("Keys", new Runnable() {
             @Override public void run() { launchAction(ButtonMapStore.ACT_DECK_KEYMAP); }
         });
         TextView pInfo = createMiniPill("Sys Info", new Runnable() {
             @Override public void run() { launchAction(ButtonMapStore.ACT_DECK_SYSINFO); }
         });
 
-        LinearLayout.LayoutParams mp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        LinearLayout.LayoutParams mp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f);
         mp1.rightMargin = dp(6);
-        LinearLayout.LayoutParams mp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f);
+        LinearLayout.LayoutParams mp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f);
         mp2.rightMargin = dp(6);
-        LinearLayout.LayoutParams mp3 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f);
+        LinearLayout.LayoutParams mp3 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.78f);
+        mp3.rightMargin = dp(6);
+        LinearLayout.LayoutParams mp4 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.95f);
 
         deckStrip.addView(pHome, mp1);
-        deckStrip.addView(pKeys, mp2);
-        deckStrip.addView(pInfo, mp3);
+        deckStrip.addView(pWeb, mp2);
+        deckStrip.addView(pKeys, mp3);
+        deckStrip.addView(pInfo, mp4);
         drawerPanel.addView(deckStrip, dsLp);
 
         // Divider

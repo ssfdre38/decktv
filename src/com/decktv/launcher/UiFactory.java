@@ -28,10 +28,10 @@ public final class UiFactory {
     public static final int COLOR_BG_MID = Color.parseColor("#0D1526");
     public static final int COLOR_BG_BOT = Color.parseColor("#070B14");
 
-    public static final int COLOR_SURFACE = Color.parseColor("#121C30");
-    public static final int COLOR_SURFACE_FOCUSED = Color.parseColor("#182844");
+    public static final int COLOR_SURFACE = Color.parseColor("#E0121C30");
+    public static final int COLOR_SURFACE_FOCUSED = Color.parseColor("#EC182844");
     public static final int COLOR_BORDER = Color.parseColor("#21324D");
-    public static final int COLOR_FOCUS = Color.parseColor("#22D3EE");
+    public static int COLOR_FOCUS = Color.parseColor("#22D3EE");
     public static final int COLOR_FOCUS_SOFT = Color.parseColor("#38BDF8");
 
     public static final int COLOR_TEXT_PRIMARY = Color.parseColor("#F8FAFC");
@@ -255,7 +255,7 @@ public final class UiFactory {
         btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
-        btn.setPadding(dp(ctx, 13), dp(ctx, 6), dp(ctx, 13), dp(ctx, 6));
+        btn.setPadding(dp(ctx, 10.5f), dp(ctx, 6), dp(ctx, 10.5f), dp(ctx, 6));
         btn.setFocusable(true);
         btn.setFocusableInTouchMode(false);
         btn.setClickable(true);

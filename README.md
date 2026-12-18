@@ -1,6 +1,6 @@
 # DeckTV
 
-**Ultra-lightweight (~68 KB) native power-user launcher for Google TV & Android TV.**
+**Ultra-lightweight (~85 KB) native power-user launcher for Google TV & Android TV.**
 
 Zero ads, zero sponsored recommendation rows, zero third-party dependencies, instant cold start, and built directly with the standard Android SDK (`aapt2` + `javac` + `d8` + `apksigner`).
 
@@ -16,9 +16,9 @@ Tested on **onn. 4K Streaming Box (Android TV 14 / API 34)** and compatible with
 |---|---|
 | ![DeckTV Home Dashboard](docs/screenshots/home.png) | ![DeckTV Quick Panel & Notifications](docs/screenshots/quick-panel.png) |
 
-| Interactive Remote Button Mapper |
-|---|
-| ![DeckTV Remote Button Mapper](docs/screenshots/remote-mapper.png) |
+| Interactive Remote Button Mapper | Built-In Web Portal (Wallpaper & APK Upload) |
+|---|---|
+| ![DeckTV Remote Button Mapper](docs/screenshots/remote-mapper.png) | ![DeckTV Built-In Web Portal](docs/screenshots/web-portal.png) |
 
 ---
 
@@ -40,6 +40,10 @@ Tested on **onn. 4K Streaming Box (Android TV 14 / API 34)** and compatible with
   - Accessibility-based global key interceptor (`FLAG_REQUEST_FILTER_KEY_EVENTS`) that works across every app
   - Pre-configured for Google TV / onn. 4K remotes (`Settings/Gear`, `YouTube`, `Netflix`, `Disney+`, `Paramount+`, `Live TV/Guide`, `Profile`, `Star/Magic`)
   - Built-in **`+ Record Any Button`** live key capture & action picker right on the TV — map any non-navigation button to any installed app or system action with **zero rebuilds**
+- **Built-In Local Web Portal (`http://<TV_IP>:8088`) — No PC Server, No ADB, No USB Needed:**
+  - Toggle **ON/OFF** right from DeckTV's **`Web Portal`** pill (or Quick Panel); protected by a fresh random **4-digit Session PIN** displayed on the TV screen every time you start it.
+  - **Custom Background Wallpaper & Theme Uploader:** Upload any `PNG / JPG / WebP` from a phone or PC browser to update DeckTV's background live, tune the glass dimming slider (`15%–90%`), pick an accent color, or reset to default gradient.
+  - **Direct Browser APK Sideloader:** Drag & drop any `.apk` (up to 500 MB, streamed in 32 KB chunks with a live progress bar) straight to the TV and immediately launch Android TV's native Package Installer via built-in `ApkFileProvider`. Also manage/re-install/delete uploaded APKs from the browser.
 - **System Diagnostics Overlay**
   - Device, Android OS & security patch, build ID, display resolution/DPI, interface/IP/DNS, ADB target (`adb connect <ip>:5555`), memory, storage, and uptime summary
 
@@ -76,7 +80,7 @@ Pick your OS:
   ```
 
 ### Step 3 — Download the APK
-Download **`DeckTV-v1.0.0.apk`** from the [Latest Release](https://github.com/ssfdre38/decktv/releases/latest) into your current folder (or build it yourself — see [Build from Source](#build-from-source)).
+Download **`DeckTV-v1.1.0.apk`** from the [Latest Release](https://github.com/ssfdre38/decktv/releases/latest) into your current folder (or build it yourself — see [Build from Source](#build-from-source)).
 
 ### Step 4 — Connect to Your TV & Sideload DeckTV
 Replace `<TV_IP>` with your TV's IP address (keep your computer and TV on the same Wi-Fi/LAN):
@@ -94,12 +98,12 @@ adb devices
 
 Install DeckTV and launch it to preview before switching your default launcher:
 ```bash
-adb install -r DeckTV-v1.0.0.apk
+adb install -r DeckTV-v1.1.0.apk
 adb shell am start -n com.decktv.launcher/.MainActivity
 ```
 
-### Step 5 — Enable Live Notifications & Global Remote Button Mapping
-Run these commands once so the slide-over **Quick Panel** can read real Android notifications and **Remote Keys** can intercept remote buttons globally across all apps:
+### Step 5 — Enable Live Notifications, Global Remote Mapping & Direct APK Installs
+Run these commands once so **Quick Panel** reads real Android notifications, **Remote Keys** intercepts buttons globally across all apps, and the **Web Portal** can launch Android's APK installer without an extra settings prompt:
 
 ```bash
 # 1. Grant Notification Listener access for the Quick Panel notifications feed
@@ -108,6 +112,9 @@ adb shell cmd notification allow_listener com.decktv.launcher/com.decktv.launche
 # 2. Enable global remote shortcut interception (Settings/Gear, YouTube, Netflix, Disney+, etc.)
 adb shell settings put secure enabled_accessibility_services com.decktv.launcher/com.decktv.launcher.DeckKeyService
 adb shell settings put secure accessibility_enabled 1
+
+# 3. Allow DeckTV's Web Portal to trigger Android's native APK Package Installer
+adb shell appops set com.decktv.launcher REQUEST_INSTALL_PACKAGES allow
 ```
 
 > **Tip:** If you already use another Accessibility service (like Button Mapper or TalkBack), check existing services first with `adb shell settings get secure enabled_accessibility_services` and append `:com.decktv.launcher/com.decktv.launcher.DeckKeyService` separated by a colon.
@@ -215,6 +222,9 @@ Produces a signed APK at `build\DeckTV.apk` (auto-generates a local `build\debug
     ├── AppRepository.java                           # Leanback + sideloaded app loader & favorites persistence
     ├── TelemetryCollector.java                      # Network, RAM, storage, uptime & ADB telemetry
     ├── UiFactory.java                               # Programmatic dark-glass drawables & focus animations
+    ├── WebPortalServer.java                         # Embedded streaming HTTP :8088 server & browser portal
+    ├── DeckThemeStore.java                          # Custom wallpaper, scrim dimming & accent color storage
+    ├── ApkFileProvider.java                         # Zero-dependency ContentProvider for native APK installs
     └── NotificationPanelBridgeActivity.java         # Intent bridge for TOGGLE_NOTIFICATION_HANDLER_PANEL
 ```
 
